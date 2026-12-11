@@ -23,6 +23,8 @@ const { mapWinners } = require('./lib/winners');
 const { unlockCapes, placesOf } = require('./lib/podium-capes');
 const { createLogBuffer, suspectCause, redactLog } = require('./lib/crash');
 const { parseDeepLink, linkFromArgv } = require('./lib/deeplink');
+const { mapServers, mergeStatus, srvTarget, stateLabel } = require('./lib/servers');
+const dns = require('dns');
 const { autoUpdater } = require('electron-updater');
 
 // A local backend for UI work: `MCTEMA_DEV_API=http://localhost:3101/api npm start`.
@@ -54,7 +56,18 @@ const pinnedApi = DEV_API
 // only used when hardware WebGL fails, renderer loads local UI only.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
-const SERVER = { host: 'play.mctema.lt', port: 25565 };
+// The network's servers (Survival, SMP, ...) for the home list and the topbar
+// ping. Starts as the built-in list and keeps the last good one when the site
+// cannot be reached.
+let serversCache = { at: 0, list: mapServers(null) };
+async function fetchServers() {
+  if (Date.now() - serversCache.at < 30 * 1000) return serversCache.list;
+  const r = await pinnedApi('GET', '/api/servers', null, null);
+  if (!r.error && r.status === 200 && r.json) serversCache = { at: Date.now(), list: mapServers(r.json) };
+  return serversCache.list;
+}
+const RPC_STATE = 'mctema.lt';
+
 const MC_VERSION = '1.21.11';
 const FABRIC_LOADER = '0.19.3';
 const FABRIC_PROFILE = `fabric-loader-${FABRIC_LOADER}-${MC_VERSION}`;
@@ -462,7 +475,7 @@ ipcMain.handle('chat:sendImage', async (_e, p) => {
 
 const MOD_HASHES = {
   'fabric-api.jar': 'bdff7fd7e220085cfad2ff9b1f40dde6534ae0b96cf378f97a374bc54cb9ed0f',
-  'mctemaclient.jar': 'c6f164429d40415ebb9b098e71f8562d7b0e9c0c2a88da251ce20f071d2875ba',
+  'mctemaclient.jar': 'df981228882c2cba0327b4e44223e88cf5794485d472c6515a98cd9f52bb255f',
 };
 
 // The repair copy lives in the game directory rather than beside the app: it
@@ -580,7 +593,7 @@ function ensureMods() {
   capesForPlayer().catch(() => {});
 }
 
-const presence = createRichPresence({ clientId: DISCORD_CLIENT_ID, defaultState: SERVER.host });
+const presence = createRichPresence({ clientId: DISCORD_CLIENT_ID, defaultState: RPC_STATE });
 const setRpc = (details, state, resetTimer) => presence.set(details, state, resetTimer);
 const destroyRpc = () => presence.destroy();
 const initRpc = () => presence.init();
@@ -857,7 +870,7 @@ ipcMain.handle('config:set', (_e, patch) => {
   }
   saveConfig(next);
   if (patch && 'discordRpc' in patch) {
-    if (next.discordRpc) { setRpc('Launcheryje', SERVER.host, true); initRpc(); }
+    if (next.discordRpc) { setRpc('Launcheryje', RPC_STATE, true); initRpc(); }
     else destroyRpc();
   }
   return next;
@@ -874,7 +887,24 @@ ipcMain.handle('app:installUpdate', () => {
   return true;
 });
 
-ipcMain.handle('server:status', () => mcStatus(SERVER.host, SERVER.port, 4000));
+// Every server of the network, pinged where Minecraft would actually connect,
+// as one status: the topbar count and the friends panel cover all of them. The
+// list refresh is not waited on, so the topbar never stalls behind the website.
+ipcMain.handle('server:status', async () => {
+  fetchServers().catch(() => {});
+  const pings = serversCache.list.map(async (s) => {
+    const t = await srvTarget(s.host, s.port, (name) => dns.promises.resolveSrv(name));
+    // Unsure where it lives this time: leave it out rather than ping a guess.
+    return t ? mcStatus(t.host, t.port, 4000) : null;
+  });
+  return mergeStatus(await Promise.all(pings));
+});
+
+ipcMain.handle('servers:list', async () => {
+  const servers = await fetchServers();
+  const now = Date.now();
+  return { servers: servers.map((s) => ({ ...s, label: stateLabel(s, now) })) };
+});
 
 const shotsDir = path.join(gameDir, 'screenshots');
 const inShots = (p) => typeof p === 'string' && path.resolve(p).startsWith(shotsDir + path.sep);
@@ -1113,10 +1143,10 @@ ipcMain.handle('news:list', async () => {
   return { ok: true, posts: mapPosts(r.json) };
 });
 
-// The latest contest's podium, for the home screen and the podium capes.
-// Cached for a few minutes: the home view, the locker and the start-up cape
-// check all ask, and a decided podium changes once a month at most. A failed
-// fetch hands back whatever was cached, so a blip never hides the bar.
+// The latest contest's podium, for the podium capes. Cached for a few
+// minutes: the locker and the start-up cape check both ask, and a decided
+// podium changes once a month at most. A failed fetch hands back whatever was
+// cached, so a blip never locks a cape that was just shown as earned.
 let podiumCache = { at: 0, podium: null };
 async function fetchPodium() {
   if (Date.now() - podiumCache.at < 5 * 60 * 1000) return podiumCache.podium;
@@ -1125,12 +1155,6 @@ async function fetchPodium() {
   podiumCache = { at: Date.now(), podium: mapWinners(r.json, DEV_API ? [DEV_API] : []) };
   return podiumCache.podium;
 }
-
-// Offline, or with no decided contest, the home strip simply stays hidden.
-ipcMain.handle('contests:winners', async () => {
-  const podium = await fetchPodium();
-  return podium ? { ok: true, podium } : { ok: false };
-});
 
 const SITE_API = 'https://mctema.lt/api';
 
@@ -1604,7 +1628,7 @@ ipcMain.handle('game:play', async (_e, payload) => {
       sessionStart = null;
     }
     send('mc:closed', code);
-    setRpc('Launcheryje', SERVER.host, true);
+    setRpc('Launcheryje', RPC_STATE, true);
     log(`Zaidimo procesas baigtas (kodas ${code}).`);
     if (win && !win.isDestroyed()) { win.show(); win.focus(); }
     if (code !== 0 && code != null) {
@@ -1702,7 +1726,7 @@ ipcMain.handle('game:play', async (_e, payload) => {
     await launcher.launch(opts);
     sessionStart = Date.now();
     send('mc:launched', true);
-    setRpc('Žaidžia Minecraft', SERVER.host, true);
+    setRpc('Žaidžia Minecraft', RPC_STATE, true);
     log('Minecraft paleistas.');
     if (cfg.closeOnPlay && win && !win.isDestroyed()) win.hide();
     return { ok: true };
