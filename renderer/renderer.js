@@ -227,7 +227,6 @@ window.ui.bootTask(window.api.getConfig().then((c) => {
   window.ui.state.cfg = c;
   document.dispatchEvent(new CustomEvent('cfg', { detail: c }));
 }));
-window.ui.refreshStatus = refreshStatus;
 window.ui.bootTask(refreshStatus());
 setInterval(refreshStatus, 15000);
 

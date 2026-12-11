@@ -23,7 +23,7 @@ const { mapWinners } = require('./lib/winners');
 const { unlockCapes, placesOf } = require('./lib/podium-capes');
 const { createLogBuffer, suspectCause, redactLog } = require('./lib/crash');
 const { parseDeepLink, linkFromArgv } = require('./lib/deeplink');
-const { mapServers, pickServer, srvTarget, stateLabel } = require('./lib/servers');
+const { mapServers, mergeStatus, srvTarget, stateLabel } = require('./lib/servers');
 const dns = require('dns');
 const { autoUpdater } = require('electron-updater');
 
@@ -56,9 +56,9 @@ const pinnedApi = DEV_API
 // only used when hardware WebGL fails, renderer loads local UI only.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
-// The network's servers (Survival, SMP, ...) for the home picker, the topbar
-// ping and LAUNCH. Starts as the built-in list and keeps the last good one
-// when the site cannot be reached, so a game can always be started.
+// The network's servers (Survival, SMP, ...) for the home list and the topbar
+// ping. Starts as the built-in list and keeps the last good one when the site
+// cannot be reached.
 let serversCache = { at: 0, list: mapServers(null) };
 async function fetchServers() {
   if (Date.now() - serversCache.at < 30 * 1000) return serversCache.list;
@@ -66,8 +66,7 @@ async function fetchServers() {
   if (!r.error && r.status === 200 && r.json) serversCache = { at: Date.now(), list: mapServers(r.json) };
   return serversCache.list;
 }
-const selectedServer = () => pickServer(serversCache.list, loadConfig().server);
-const rpcState = () => `MC Tema ${selectedServer().name}`;
+const RPC_STATE = 'mctema.lt';
 
 const MC_VERSION = '1.21.11';
 const FABRIC_LOADER = '0.19.3';
@@ -594,7 +593,7 @@ function ensureMods() {
   capesForPlayer().catch(() => {});
 }
 
-const presence = createRichPresence({ clientId: DISCORD_CLIENT_ID, defaultState: rpcState() });
+const presence = createRichPresence({ clientId: DISCORD_CLIENT_ID, defaultState: RPC_STATE });
 const setRpc = (details, state, resetTimer) => presence.set(details, state, resetTimer);
 const destroyRpc = () => presence.destroy();
 const initRpc = () => presence.init();
@@ -862,8 +861,6 @@ const CONFIG_SETTERS = {
     }
     return out;
   },
-  // A server key; whether it is still offered is decided when it is used.
-  server: (v) => (/^[a-z0-9_-]{1,32}$/.test(String(v)) ? String(v) : 'survival'),
 };
 
 ipcMain.handle('config:set', (_e, patch) => {
@@ -873,10 +870,8 @@ ipcMain.handle('config:set', (_e, patch) => {
   }
   saveConfig(next);
   if (patch && 'discordRpc' in patch) {
-    if (next.discordRpc) { setRpc('Launcheryje', rpcState(), true); initRpc(); }
+    if (next.discordRpc) { setRpc('Launcheryje', RPC_STATE, true); initRpc(); }
     else destroyRpc();
-  } else if (patch && 'server' in patch && next.discordRpc && !sessionStart) {
-    setRpc('Launcheryje', rpcState(), false);
   }
   return next;
 });
@@ -892,22 +887,22 @@ ipcMain.handle('app:installUpdate', () => {
   return true;
 });
 
-// The picked server, pinged where Minecraft would actually connect. The list
-// refresh is not waited on: the topbar should not stall behind the website.
+// Every server of the network, pinged where Minecraft would actually connect,
+// as one status: the topbar count and the friends panel cover all of them. The
+// list refresh is not waited on, so the topbar never stalls behind the website.
 ipcMain.handle('server:status', async () => {
   fetchServers().catch(() => {});
-  const s = selectedServer();
-  const t = await srvTarget(s.host, s.port, (name) => dns.promises.resolveSrv(name));
-  return mcStatus(t.host, t.port, 4000);
+  const pings = serversCache.list.map(async (s) => {
+    const t = await srvTarget(s.host, s.port, (name) => dns.promises.resolveSrv(name));
+    return mcStatus(t.host, t.port, 4000);
+  });
+  return mergeStatus(await Promise.all(pings));
 });
 
 ipcMain.handle('servers:list', async () => {
   const servers = await fetchServers();
   const now = Date.now();
-  return {
-    servers: servers.map((s) => ({ ...s, label: stateLabel(s, now) })),
-    selected: pickServer(servers, loadConfig().server).key,
-  };
+  return { servers: servers.map((s) => ({ ...s, label: stateLabel(s, now) })) };
 });
 
 const shotsDir = path.join(gameDir, 'screenshots');
@@ -1632,7 +1627,7 @@ ipcMain.handle('game:play', async (_e, payload) => {
       sessionStart = null;
     }
     send('mc:closed', code);
-    setRpc('Launcheryje', rpcState(), true);
+    setRpc('Launcheryje', RPC_STATE, true);
     log(`Zaidimo procesas baigtas (kodas ${code}).`);
     if (win && !win.isDestroyed()) { win.show(); win.focus(); }
     if (code !== 0 && code != null) {
@@ -1727,18 +1722,10 @@ ipcMain.handle('game:play', async (_e, payload) => {
         env: { ...secret, ...(gameToken ? { MCTEMA_TOKEN: gameToken } : {}) },
       };
     }
-    // The server the MC Tema menu's main button joins, as picked on the home
-    // view. Not a secret; the client only accepts mctema.lt hosts anyway.
-    const target = selectedServer();
-    opts.overrides = {
-      ...(opts.overrides || {}),
-      env: { ...((opts.overrides && opts.overrides.env) || {}), MCTEMA_SERVER: target.host },
-    };
-    log(`Serveris: ${target.name} (${target.host}).`);
     await launcher.launch(opts);
     sessionStart = Date.now();
     send('mc:launched', true);
-    setRpc('Žaidžia Minecraft', rpcState(), true);
+    setRpc('Žaidžia Minecraft', RPC_STATE, true);
     log('Minecraft paleistas.');
     if (cfg.closeOnPlay && win && !win.isDestroyed()) win.hide();
     return { ok: true };

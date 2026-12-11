@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { FALLBACK_SERVERS, mapServers, pickServer, srvTarget, isMctemaHost, stateLabel } = require('../lib/servers');
+const { FALLBACK_SERVERS, mapServers, mergeStatus, srvTarget, isMctemaHost, stateLabel } = require('../lib/servers');
 
 // What mctema.lt/api/servers returned on 2026-12-11.
 const payload = () => ({
@@ -60,14 +60,25 @@ test('nothing usable falls back to the built-in list, as a fresh copy', () => {
   ]);
 });
 
-test('pickServer keeps a saved choice that is still offered, else the first', () => {
-  const list = mapServers(payload());
-  assert.equal(pickServer(list, 'smp').key, 'smp');
-  assert.equal(pickServer(list, 'sb').key, 'survival');
-  assert.equal(pickServer(list, undefined).key, 'survival');
-  // An empty list means the built-in one, which still has SMP.
-  assert.equal(pickServer([], 'smp').key, 'smp');
-  assert.equal(pickServer([], 'nope').key, 'survival');
+test('mergeStatus adds the network up for the topbar and the friends panel', () => {
+  const out = mergeStatus([
+    { online: true, players: { online: 3, max: 300 }, sample: ['Noldez'] },
+    { online: true, players: { online: 2, max: 150 }, sample: ['ZooH_'] },
+  ]);
+  assert.deepEqual(out, {
+    online: true,
+    players: { online: 5, max: 450 },
+    sample: ['Noldez', 'ZooH_'],
+  });
+});
+
+test('mergeStatus counts what answered and is offline only when nothing did', () => {
+  const off = { online: false, players: { online: 0, max: 0 }, sample: [] };
+  const one = mergeStatus([off, { online: true, players: { online: 4, max: 300 }, sample: [] }]);
+  assert.equal(one.online, true);
+  assert.equal(one.players.online, 4);
+  assert.deepEqual(mergeStatus([off, off]), off);
+  assert.deepEqual(mergeStatus([]), off);
 });
 
 test('isMctemaHost accepts the site and its subdomains only', () => {

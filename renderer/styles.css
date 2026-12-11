@@ -199,29 +199,21 @@ body { background: var(--bg); color: var(--ink); font-family: 'Poppins', sans-se
 
 /* ---- home panels ---- */
 .sect-label.nf { padding: 0 40px; margin-top: 24px; }
-/* Server picker: one frame, rows split by a hairline, the picked row marked
-   by a green edge and dot rather than a box of its own. */
-.srv-pick { margin-top: 14px; width: 100%; min-width: 210px; background: rgba(13,13,16,.78);
+/* Network servers: one frame, rows split by a hairline; the dot is lit while a
+   server is open and answering. */
+.srv-list { margin-top: 14px; width: 100%; min-width: 210px; background: rgba(13,13,16,.78);
   border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; }
-.srv-row { position: relative; width: 100%; display: flex; gap: 12px; align-items: center;
-  padding: 9px 14px; background: transparent; border: 0; border-top: 1px solid var(--line);
-  color: var(--muted); font-family: inherit; text-align: left; cursor: pointer;
-  transition: color .15s, background .15s; }
+.srv-row { width: 100%; display: flex; gap: 12px; align-items: center; padding: 9px 14px;
+  border-top: 1px solid var(--line); color: var(--ink); }
 .srv-row:first-child { border-top: 0; }
-.srv-row:hover { color: var(--ink); background: rgba(255,255,255,.03); }
-.srv-row.on { color: var(--ink); }
-.srv-row.on::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px;
-  border-radius: 2px; background: var(--teal); }
-.srv-row:focus-visible { outline: 1px solid var(--teal); outline-offset: -1px; }
 .srv-ic { width: 28px; height: 28px; flex-shrink: 0; display: grid; place-items: center; }
 .srv-ic img { display: block; width: 26px; height: 26px; object-fit: contain;
   filter: drop-shadow(0 2px 6px rgba(0,0,0,.5)); }
-.srv-row:not(.on) .srv-ic img { filter: grayscale(.7) brightness(.8); }
 .srv-txt { flex: 1; min-width: 0; }
 .srv-txt b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srv-txt span { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srv-mark { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; border: 1px solid var(--line2); }
-.srv-row.on .srv-mark { border-color: var(--teal); background: var(--teal); box-shadow: 0 0 8px rgba(74,222,128,.6); }
+.srv-row.live .srv-mark { border-color: var(--teal); background: var(--teal); box-shadow: 0 0 8px rgba(74,222,128,.6); }
 .partner-grid { display: flex; gap: 10px; flex-wrap: wrap; }
 .ptile { width: 44px; height: 44px; border-radius: 10px; background: rgba(13,13,16,.78);
   border: 1px solid var(--line2); color: var(--muted); font-size: 18px; cursor: pointer;

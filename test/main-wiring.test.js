@@ -114,7 +114,7 @@ test('config:set writes only the settings the UI owns', () => {
   const allowed = [...block.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]);
   assert.deepEqual(
     allowed.sort(),
-    ['closeOnPlay', 'discordRpc', 'friendPrefs', 'jvmArgs', 'ram', 'resolution', 'server', 'toasts'],
+    ['closeOnPlay', 'discordRpc', 'friendPrefs', 'jvmArgs', 'ram', 'resolution', 'toasts'],
     'the set of writable settings changed - is the new one safe for the renderer to control?',
   );
   for (const owned of ['skins', 'capes', 'currentSkin', 'currentCape', 'optionalMods', 'username', 'friends']) {

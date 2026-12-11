@@ -100,20 +100,15 @@
       document.dispatchEvent(new CustomEvent('notify', { detail: { text: r.error, kind: 'error' } }));
     }
   });
-  // The network's servers. The pick is remembered and decides where LAUNCH and
-  // the in-game menu's main button go; the topbar count follows it. Names and
-  // labels come from the website, so they only ever go in as text.
-  const pick = $('srv-pick');
-  let servers = [];
-  let selected = '';
-  function renderServers() {
-    pick.textContent = '';
+  // The network's servers and how each is doing. Which one to join is chosen
+  // in the game's own menu, so nothing is picked here. Names and labels come
+  // from the website, so they only ever go in as text.
+  const list = $('srv-list');
+  function renderServers(servers) {
+    list.textContent = '';
     for (const s of servers) {
-      const on = s.key === selected;
-      const row = el('button', 'srv-row' + (on ? ' on' : ''));
-      row.type = 'button';
-      row.setAttribute('role', 'radio');
-      row.setAttribute('aria-checked', String(on));
+      const live = s.online === true && !(s.opensAt && Date.parse(s.opensAt) > Date.now());
+      const row = el('div', 'srv-row' + (live ? ' live' : ''));
       const ic = el('span', 'srv-ic');
       const img = el('img');
       img.src = 'logo-64.png';
@@ -122,25 +117,14 @@
       const txt = el('span', 'srv-txt');
       txt.append(el('b', null, `MC Tema ${s.name}`), el('span', null, s.label || 'Fabric 1.21.11'));
       row.append(ic, txt, el('i', 'srv-mark'));
-      row.addEventListener('click', () => choose(s.key));
-      pick.append(row);
+      list.append(row);
     }
-    const cur = servers.find((s) => s.key === selected);
-    if (cur) $('launch-target').textContent = cur.host.toUpperCase();
-  }
-  async function choose(key) {
-    if (key === selected) return;
-    selected = key;
-    renderServers();
-    await window.ui.setCfg({ server: key });
-    window.ui.refreshStatus();
+    if (servers.length) $('launch-target').textContent = servers.map((s) => s.name.toUpperCase()).join(' · ');
   }
   async function loadServers() {
     try {
       const r = await window.api.serversList();
-      servers = Array.isArray(r && r.servers) ? r.servers : [];
-      selected = r.selected;
-      renderServers();
+      renderServers(Array.isArray(r && r.servers) ? r.servers : []);
     } catch {}
   }
   window.ui.bootTask(loadServers());

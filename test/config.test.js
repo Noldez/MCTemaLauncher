@@ -85,9 +85,3 @@ test('a failing write does not throw', () => {
   io.writeFileSync = () => { throw new Error('EACCES'); };
   assert.doesNotThrow(() => saveConfig(CONFIG_PATH, DEFAULTS, io));
 });
-
-test('a fresh install plays on Survival until another server is picked', () => {
-  assert.equal(loadConfig(CONFIG_PATH, fakeIo(), SMALL_RAM).server, 'survival');
-  const io = fakeIo({ [CONFIG_PATH]: JSON.stringify({ server: 'smp' }) });
-  assert.equal(loadConfig(CONFIG_PATH, io, SMALL_RAM).server, 'smp');
-});
