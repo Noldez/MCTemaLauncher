@@ -475,7 +475,7 @@ ipcMain.handle('chat:sendImage', async (_e, p) => {
 
 const MOD_HASHES = {
   'fabric-api.jar': 'bdff7fd7e220085cfad2ff9b1f40dde6534ae0b96cf378f97a374bc54cb9ed0f',
-  'mctemaclient.jar': '2c689e3697d572c38b04f21ebeb9911389f515643d2022b1091851f820795834',
+  'mctemaclient.jar': 'df981228882c2cba0327b4e44223e88cf5794485d472c6515a98cd9f52bb255f',
 };
 
 // The repair copy lives in the game directory rather than beside the app: it
