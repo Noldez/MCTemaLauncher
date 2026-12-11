@@ -101,12 +101,23 @@ test('srvTarget follows the SRV record for the default port', async () => {
   assert.deepEqual(seen, ['_minecraft._tcp.smp.mctema.lt']);
 });
 
-test('srvTarget keeps the host when the lookup fails, hangs or points elsewhere', async () => {
-  const keep = { host: 'smp.mctema.lt', port: 25565 };
-  assert.deepEqual(await srvTarget('smp.mctema.lt', 25565, async () => { throw new Error('ENODATA'); }), keep);
-  assert.deepEqual(await srvTarget('smp.mctema.lt', 25565, () => new Promise(() => {}), 50), keep);
-  assert.deepEqual(await srvTarget('smp.mctema.lt', 25565, async () => [{ name: 'evil.example', port: 1 }]), keep);
-  assert.deepEqual(await srvTarget('smp.mctema.lt', 25565, async () => []), keep);
+const dnsError = (code) => Object.assign(new Error(`query ${code}`), { code });
+
+test('srvTarget keeps the host when there is no SRV record', async () => {
+  const keep = { host: 'play.mctema.lt', port: 25565 };
+  assert.deepEqual(await srvTarget('play.mctema.lt', 25565, async () => { throw dnsError('ENOTFOUND'); }), keep);
+  assert.deepEqual(await srvTarget('play.mctema.lt', 25565, async () => { throw dnsError('ENODATA'); }), keep);
+  assert.deepEqual(await srvTarget('play.mctema.lt', 25565, async () => []), keep);
+});
+
+// smp.mctema.lt also has an A record, and it is Survival's address: falling
+// back to it would count Survival twice, so a lookup that went wrong gives up.
+test('srvTarget gives up when the lookup fails, hangs or points elsewhere', async () => {
+  assert.equal(await srvTarget('smp.mctema.lt', 25565, async () => { throw dnsError('ETIMEOUT'); }), null);
+  assert.equal(await srvTarget('smp.mctema.lt', 25565, async () => { throw dnsError('ESERVFAIL'); }), null);
+  assert.equal(await srvTarget('smp.mctema.lt', 25565, async () => { throw new Error('boom'); }), null);
+  assert.equal(await srvTarget('smp.mctema.lt', 25565, () => new Promise(() => {}), 50), null);
+  assert.equal(await srvTarget('smp.mctema.lt', 25565, async () => [{ name: 'evil.example', port: 1 }]), null);
 });
 
 test('srvTarget does not look up SRV for an explicit port', async () => {

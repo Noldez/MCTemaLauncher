@@ -894,7 +894,8 @@ ipcMain.handle('server:status', async () => {
   fetchServers().catch(() => {});
   const pings = serversCache.list.map(async (s) => {
     const t = await srvTarget(s.host, s.port, (name) => dns.promises.resolveSrv(name));
-    return mcStatus(t.host, t.port, 4000);
+    // Unsure where it lives this time: leave it out rather than ping a guess.
+    return t ? mcStatus(t.host, t.port, 4000) : null;
   });
   return mergeStatus(await Promise.all(pings));
 });
