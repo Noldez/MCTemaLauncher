@@ -1,0 +1,106 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { FALLBACK_SERVERS, mapServers, pickServer, srvTarget, isMctemaHost } = require('../lib/servers');
+
+// What mctema.lt/api/servers returned on 2026-12-11.
+const payload = () => ({
+  servers: [
+    {
+      key: 'survival', name: 'Survival', host: 'play.mctema.lt', port: 25565, status: 'live', opensAt: null,
+      tagline: 'x', imageUrl: '/assets/img/hero-s2.webp', online: true, onlinePlayers: 1, maxPlayers: 300,
+    },
+    {
+      key: 'smp', name: 'SMP', host: 'smp.mctema.lt', port: 25565, status: 'live', opensAt: '2026-12-11T16:00:00.000Z',
+      tagline: 'x', imageUrl: '/assets/img/footer.webp', online: true, onlinePlayers: 0, maxPlayers: 300,
+    },
+    { key: 'sb', name: 'SkyBlock', host: 'sb.mctema.lt', port: 25565, status: 'soon', opensAt: null, online: false, onlinePlayers: 0 },
+  ],
+});
+
+test('live servers are offered in order, soon ones are not', () => {
+  const out = mapServers(payload());
+  assert.deepEqual(out.map((s) => s.key), ['survival', 'smp']);
+  assert.equal(out[0].players, 1);
+  assert.equal(out[0].online, true);
+  assert.equal(out[1].opensAt, '2026-12-11T16:00:00.000Z');
+  assert.equal(out[1].host, 'smp.mctema.lt');
+});
+
+test('hosts outside mctema.lt are dropped', () => {
+  const p = payload();
+  p.servers[0].host = 'evil.example';
+  p.servers[1].host = 'mctema.lt.evil.example';
+  assert.deepEqual(mapServers(p), FALLBACK_SERVERS);
+});
+
+test('bad ports, keys and hidden servers are dropped', () => {
+  for (const bad of [{ port: 0 }, { port: 70000 }, { port: 'x' }, { key: 'Bad Key' }, { status: 'hidden' }, { name: '' }]) {
+    const p = payload();
+    Object.assign(p.servers[1], bad);
+    assert.deepEqual(mapServers(p).map((s) => s.key), ['survival'], JSON.stringify(bad));
+  }
+});
+
+test('long names are cut to 40 characters', () => {
+  const p = payload();
+  p.servers[0].name = 'S'.repeat(80);
+  assert.equal(mapServers(p)[0].name.length, 40);
+});
+
+test('nothing usable falls back to the built-in list, as a fresh copy', () => {
+  const a = mapServers(null);
+  const b = mapServers({ servers: [] });
+  assert.deepEqual(a, FALLBACK_SERVERS);
+  assert.deepEqual(b, FALLBACK_SERVERS);
+  assert.notStrictEqual(a, FALLBACK_SERVERS);
+  assert.notStrictEqual(a[0], FALLBACK_SERVERS[0]);
+  assert.deepEqual(FALLBACK_SERVERS.map((s) => [s.key, s.host, s.port]), [
+    ['survival', 'play.mctema.lt', 25565],
+    ['smp', 'smp.mctema.lt', 25565],
+  ]);
+});
+
+test('pickServer keeps a saved choice that is still offered, else the first', () => {
+  const list = mapServers(payload());
+  assert.equal(pickServer(list, 'smp').key, 'smp');
+  assert.equal(pickServer(list, 'sb').key, 'survival');
+  assert.equal(pickServer(list, undefined).key, 'survival');
+  // An empty list means the built-in one, which still has SMP.
+  assert.equal(pickServer([], 'smp').key, 'smp');
+  assert.equal(pickServer([], 'nope').key, 'survival');
+});
+
+test('isMctemaHost accepts the site and its subdomains only', () => {
+  assert.equal(isMctemaHost('mctema.lt'), true);
+  assert.equal(isMctemaHost('smp.mctema.lt'), true);
+  assert.equal(isMctemaHost('SMP.MCTEMA.LT'), true);
+  assert.equal(isMctemaHost('xmctema.lt'), false);
+  assert.equal(isMctemaHost('mctema.lt.evil.example'), false);
+  assert.equal(isMctemaHost(''), false);
+  assert.equal(isMctemaHost(null), false);
+});
+
+test('srvTarget follows the SRV record for the default port', async () => {
+  const seen = [];
+  const t = await srvTarget('smp.mctema.lt', 25565, async (name) => {
+    seen.push(name);
+    return [{ name: 'play.mctema.lt', port: 25569, priority: 0, weight: 0 }];
+  });
+  assert.deepEqual(t, { host: 'play.mctema.lt', port: 25569 });
+  assert.deepEqual(seen, ['_minecraft._tcp.smp.mctema.lt']);
+});
+
+test('srvTarget keeps the host when the lookup fails, hangs or points elsewhere', async () => {
+  const keep = { host: 'smp.mctema.lt', port: 25565 };
+  assert.deepEqual(await srvTarget('smp.mctema.lt', 25565, async () => { throw new Error('ENODATA'); }), keep);
+  assert.deepEqual(await srvTarget('smp.mctema.lt', 25565, () => new Promise(() => {}), 50), keep);
+  assert.deepEqual(await srvTarget('smp.mctema.lt', 25565, async () => [{ name: 'evil.example', port: 1 }]), keep);
+  assert.deepEqual(await srvTarget('smp.mctema.lt', 25565, async () => []), keep);
+});
+
+test('srvTarget does not look up SRV for an explicit port', async () => {
+  let called = false;
+  const t = await srvTarget('smp.mctema.lt', 25570, async () => { called = true; return []; });
+  assert.equal(called, false);
+  assert.deepEqual(t, { host: 'smp.mctema.lt', port: 25570 });
+});
