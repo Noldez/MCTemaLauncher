@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('api', {
   setConfig: (patch) => ipcRenderer.invoke('config:set', patch),
   openFolder: () => ipcRenderer.invoke('config:openFolder'),
   serverStatus: () => ipcRenderer.invoke('server:status'),
+  serversList: () => ipcRenderer.invoke('servers:list'),
   play: (opts) => ipcRenderer.invoke('game:play', opts),
   installUpdate: () => ipcRenderer.invoke('app:installUpdate'),
   listShots: () => ipcRenderer.invoke('shots:list'),
