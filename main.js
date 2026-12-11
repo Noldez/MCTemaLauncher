@@ -23,7 +23,7 @@ const { mapWinners } = require('./lib/winners');
 const { unlockCapes, placesOf } = require('./lib/podium-capes');
 const { createLogBuffer, suspectCause, redactLog } = require('./lib/crash');
 const { parseDeepLink, linkFromArgv } = require('./lib/deeplink');
-const { mapServers, pickServer, srvTarget } = require('./lib/servers');
+const { mapServers, pickServer, srvTarget, stateLabel } = require('./lib/servers');
 const dns = require('dns');
 const { autoUpdater } = require('electron-updater');
 
@@ -903,7 +903,11 @@ ipcMain.handle('server:status', async () => {
 
 ipcMain.handle('servers:list', async () => {
   const servers = await fetchServers();
-  return { servers, selected: pickServer(servers, loadConfig().server).key };
+  const now = Date.now();
+  return {
+    servers: servers.map((s) => ({ ...s, label: stateLabel(s, now) })),
+    selected: pickServer(servers, loadConfig().server).key,
+  };
 });
 
 const shotsDir = path.join(gameDir, 'screenshots');
@@ -1143,10 +1147,10 @@ ipcMain.handle('news:list', async () => {
   return { ok: true, posts: mapPosts(r.json) };
 });
 
-// The latest contest's podium, for the home screen and the podium capes.
-// Cached for a few minutes: the home view, the locker and the start-up cape
-// check all ask, and a decided podium changes once a month at most. A failed
-// fetch hands back whatever was cached, so a blip never hides the bar.
+// The latest contest's podium, for the podium capes. Cached for a few
+// minutes: the locker and the start-up cape check both ask, and a decided
+// podium changes once a month at most. A failed fetch hands back whatever was
+// cached, so a blip never locks a cape that was just shown as earned.
 let podiumCache = { at: 0, podium: null };
 async function fetchPodium() {
   if (Date.now() - podiumCache.at < 5 * 60 * 1000) return podiumCache.podium;
@@ -1155,12 +1159,6 @@ async function fetchPodium() {
   podiumCache = { at: Date.now(), podium: mapWinners(r.json, DEV_API ? [DEV_API] : []) };
   return podiumCache.podium;
 }
-
-// Offline, or with no decided contest, the home strip simply stays hidden.
-ipcMain.handle('contests:winners', async () => {
-  const podium = await fetchPodium();
-  return podium ? { ok: true, podium } : { ok: false };
-});
 
 const SITE_API = 'https://mctema.lt/api';
 

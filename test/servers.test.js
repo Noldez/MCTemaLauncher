@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { FALLBACK_SERVERS, mapServers, pickServer, srvTarget, isMctemaHost } = require('../lib/servers');
+const { FALLBACK_SERVERS, mapServers, pickServer, srvTarget, isMctemaHost, stateLabel } = require('../lib/servers');
 
 // What mctema.lt/api/servers returned on 2026-12-11.
 const payload = () => ({
@@ -103,4 +103,25 @@ test('srvTarget does not look up SRV for an explicit port', async () => {
   const t = await srvTarget('smp.mctema.lt', 25570, async () => { called = true; return []; });
   assert.equal(called, false);
   assert.deepEqual(t, { host: 'smp.mctema.lt', port: 25570 });
+});
+
+test('stateLabel counts down to an opening the way the site does', () => {
+  const at = Date.parse('2026-12-11T16:00:00.000Z');
+  const s = { ...FALLBACK_SERVERS[1], opensAt: '2026-12-11T16:00:00.000Z', online: true, players: 0 };
+  assert.equal(stateLabel(s, at - (4 * 1440 + 6 * 60) * 60000), 'Atsidaro po 4 d. 6 val.');
+  assert.equal(stateLabel(s, at - (3 * 60 + 20) * 60000), 'Atsidaro po 3 val. 20 min.');
+  assert.equal(stateLabel(s, at - 12 * 60000), 'Atsidaro po 12 min.');
+});
+
+test('stateLabel after opening shows players, or that the server is down', () => {
+  const s = { ...FALLBACK_SERVERS[0], online: true, players: 1234 };
+  assert.equal(stateLabel(s, Date.now()), '1 234 žaidžia');
+  assert.equal(stateLabel({ ...s, players: 0 }, Date.now()), '0 žaidžia');
+  assert.equal(stateLabel({ ...s, online: false }, Date.now()), 'Išjungtas');
+  const opened = { ...s, opensAt: '2020-01-01T00:00:00.000Z', players: 3 };
+  assert.equal(stateLabel(opened, Date.now()), '3 žaidžia');
+});
+
+test('stateLabel says nothing when it knows nothing (built-in list)', () => {
+  assert.equal(stateLabel(FALLBACK_SERVERS[0], Date.now()), '');
 });

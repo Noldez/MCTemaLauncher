@@ -48,12 +48,6 @@
       <section class="view active" id="view-home">
         <div class="home-grid">
           <div class="home-main">
-            <!-- Latest contest podium, a bar across the top of the home view;
-                 filled from mctema.lt and hidden until it arrives. -->
-            <div class="winners hidden" id="winners-bar">
-              <div class="win-label"><span><i class="fa-solid fa-trophy"></i> KONKURSO</span><span>NUGALĖTOJAI</span><small id="winners-title"></small></div>
-              <div class="win-list" id="winners-row"></div>
-            </div>
             <div class="hero">
               <div class="hero-art"></div>
               <canvas id="hero-fx" class="hero-fx"></canvas>
@@ -70,15 +64,14 @@
                           <span class="launch-word">LAUNCH</span>
                           <span class="launch-ver">Fabric <i class="fa-solid fa-feather"></i> 1.21.11</span>
                         </button>
-                        <div class="launch-sub"><i class="fa-solid fa-server"></i> JUNGIASI TIESIAI Į PLAY.MCTEMA.LT</div>
+                        <div class="launch-sub"><i class="fa-solid fa-server"></i> JUNGIASI Į <span id="launch-target">PLAY.MCTEMA.LT</span></div>
                         <div id="launch-progress" class="launch-progress hidden">
                           <div class="lp-track"><div id="lp-fill" class="lp-fill"></div></div>
                           <div id="lp-text" class="lp-text"></div>
                         </div>
-                        <button class="profile-card" id="profile-play">
-                          <span class="pc-ic-box"><img src="logo-64.png" alt=""></span>
-                          <div><b>MC Tema Survival</b><span>Fabric 1.21.11</span></div>
-                        </button>
+                        <!-- The network's servers; the picked one is what LAUNCH
+                             and the in-game menu's main button join. -->
+                        <div class="srv-pick" id="srv-pick" role="radiogroup" aria-label="Serveris"></div>
                         <div class="social-row">
                           <button class="soc s-yt" data-url="https://www.youtube.com/@aistelo" title="YouTube"><i class="fa-brands fa-youtube"></i></button>
                           <button class="soc s-tt" data-url="https://www.tiktok.com/@a1stelo" title="TikTok"><i class="fa-brands fa-tiktok"></i></button>

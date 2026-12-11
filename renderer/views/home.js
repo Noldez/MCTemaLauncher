@@ -1,5 +1,5 @@
 (() => {
-  const { $, fmtAgo } = window.ui;
+  const { $, el, fmtAgo } = window.ui;
 
   function renderCfg(c) {
     const nick = c.username || 'Tadassi';
@@ -100,8 +100,51 @@
       document.dispatchEvent(new CustomEvent('notify', { detail: { text: r.error, kind: 'error' } }));
     }
   });
-  const profileCard = document.getElementById('profile-play');
-  if (profileCard) profileCard.addEventListener('click', () => { if (!btn.disabled) btn.click(); });
+  // The network's servers. The pick is remembered and decides where LAUNCH and
+  // the in-game menu's main button go; the topbar count follows it. Names and
+  // labels come from the website, so they only ever go in as text.
+  const pick = $('srv-pick');
+  let servers = [];
+  let selected = '';
+  function renderServers() {
+    pick.textContent = '';
+    for (const s of servers) {
+      const on = s.key === selected;
+      const row = el('button', 'srv-row' + (on ? ' on' : ''));
+      row.type = 'button';
+      row.setAttribute('role', 'radio');
+      row.setAttribute('aria-checked', String(on));
+      const ic = el('span', 'srv-ic');
+      const img = el('img');
+      img.src = 'logo-64.png';
+      img.alt = '';
+      ic.append(img);
+      const txt = el('span', 'srv-txt');
+      txt.append(el('b', null, `MC Tema ${s.name}`), el('span', null, s.label || 'Fabric 1.21.11'));
+      row.append(ic, txt, el('i', 'srv-mark'));
+      row.addEventListener('click', () => choose(s.key));
+      pick.append(row);
+    }
+    const cur = servers.find((s) => s.key === selected);
+    if (cur) $('launch-target').textContent = cur.host.toUpperCase();
+  }
+  async function choose(key) {
+    if (key === selected) return;
+    selected = key;
+    renderServers();
+    await window.ui.setCfg({ server: key });
+    window.ui.refreshStatus();
+  }
+  async function loadServers() {
+    try {
+      const r = await window.api.serversList();
+      servers = Array.isArray(r && r.servers) ? r.servers : [];
+      selected = r.selected;
+      renderServers();
+    } catch {}
+  }
+  window.ui.bootTask(loadServers());
+  setInterval(loadServers, 60000);
   window.api.onLog((m) => document.dispatchEvent(new CustomEvent('mclog', { detail: m })));
 
   document.querySelectorAll('#view-home [data-url]').forEach((b) =>
@@ -138,45 +181,6 @@
   }
   tickNews();
   setInterval(tickNews, 30000);
-
-  // The latest contest's podium from mctema.lt: a bar across the top of the
-  // view, each place a poster with the author's skin standing in front of it.
-  // Hidden until the data arrives, so an offline launcher shows nothing
-  // rather than an empty bar.
-  (async () => {
-    let r;
-    try { r = await window.api.contestWinners(); } catch { return; }
-    if (!r || !r.ok || !r.podium) return;
-    const { el } = window.ui;
-    const PLACE = ['', 'Nugalėtojas', 'Antra vieta', 'Trečia vieta'];
-    const balsai = (n) => {
-      const d = n % 10, dd = n % 100;
-      if (d === 1 && dd !== 11) return 'balsas';
-      if (d >= 2 && !(dd >= 12 && dd <= 19)) return 'balsai';
-      return 'balsų';
-    };
-    const row = $('winners-row');
-    row.textContent = '';
-    r.podium.winners.forEach((w) => {
-      const card = el('button', `win-card p${w.place}`);
-      card.title = `${PLACE[w.place]}: ${w.title} - ${w.nick}`;
-      const thumb = el('span', 'wc-thumb');
-      if (w.thumbUrl) thumb.style.backgroundImage = `url("${w.thumbUrl}")`;
-      thumb.append(el('b', 'wc-num', String(w.place).padStart(2, '0')));
-      const skin = el('img', 'wc-skin');
-      skin.src = `https://mc-heads.net/body/${encodeURIComponent(w.nick)}/64`;
-      skin.alt = '';
-      const text = el('div', 'wc-text');
-      const by = el('div', 'wc-by');
-      by.append(el('span', 'wc-nick', w.nick), el('i', null, `${w.votes} ${balsai(w.votes)}`));
-      text.append(el('div', 'wc-title', w.title), by);
-      card.append(thumb, skin, text);
-      card.addEventListener('click', () => window.ui.openUrl(r.podium.url));
-      row.append(card);
-    });
-    $('winners-title').textContent = r.podium.title;
-    $('winners-bar').classList.remove('hidden');
-  })();
 
   // Real news from mctema.lt. On any failure the bundled static cards stay -
   // the launcher must look fine fully offline.
